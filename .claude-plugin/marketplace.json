@@ -1,0 +1,12 @@
+{
+  "name": "ask-github",
+  "description": "Find the best GitHub repo or AI skill for what you need.",
+  "owner": { "name": "DevPanchal38" },
+  "plugins": [
+    {
+      "name": "ask-github",
+      "source": "./",
+      "description": "Say what you need in plain words and get the best GitHub repo or AI skill for it."
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "name": "ask-github",
+  "version": "0.1.0",
+  "description": "Say what you need in plain words and get the best GitHub repo or AI skill for it.",
+  "author": { "name": "DevPanchal38" },
+  "homepage": "https://github.com/DevPanchal38/ask-github",
+  "repository": "https://github.com/DevPanchal38/ask-github",
+  "license": "MIT",
+  "keywords": ["github", "search", "repositories", "agent-skills", "open-source"]
+}
