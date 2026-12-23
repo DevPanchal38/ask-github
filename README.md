@@ -11,8 +11,15 @@
 There's a repo for almost everything. Finding it is the hard part, because GitHub search only matches
 words, and you have to know the expert ones.
 
-**ask-github** is a free skill for Claude Code and other AI agents. You describe the job, and your
-agent works out the right words, searches GitHub, reads the best candidates and tells you which one to pick.
+**ask-github** is a free skill for Claude Code and other AI agents. It finds open-source tools, free
+alternatives to paid apps, and AI skills. You describe the job, and your agent works out the right words,
+searches GitHub, reads the best candidates and tells you which one to pick.
+
+<p align="center">
+  <img src="assets/demo.gif" alt="Demo. Asked for a free alternative to Photoshop, it picks GIMP and also suggests Photopea, Krita and Compositor. Asked if Compositor can be trusted, it says OK, with care, because the project is only about three months old." width="100%">
+  <br>
+  <sub>Real answers from December 2026, shortened and sped up. A real one takes about half a minute.</sub>
+</p>
 
 | You type into GitHub | You get | What an expert types | They get |
 |---|---|---|---|
