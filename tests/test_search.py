@@ -4,6 +4,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 import unittest
 from datetime import date
 from email.message import Message
@@ -15,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).parents[1] / "skills" / "ask-github" / "sc
 import search
 
 TODAY = date(2026, 12, 23)
+REAL_SLEEP = time.sleep
 
 
 def repo(name, **changes):
@@ -92,6 +94,9 @@ class SearchTest(unittest.TestCase):
         self.assertEqual(flags(), [])
         self.assertEqual(flags(pushed_at="2024-12-22T00:00:00Z"), ["old"])  # 731 days
         self.assertEqual(flags(pushed_at="2024-12-23T00:00:00Z"), [])  # 730 days
+        self.assertEqual(flags(created_at="2026-09-25T00:00:00Z"), ["new"])  # 89 days
+        self.assertEqual(flags(created_at="2026-09-24T00:00:00Z"), [])  # 90 days
+        self.assertEqual(flags(archived=True), ["archived"])
         self.assertEqual(flags(stargazers_count=19), ["little-known"])
         self.assertEqual(flags(license=None), ["no-license"])
         self.assertEqual(flags(license={"spdx_id": "NOASSERTION"}), ["unclear-license"])
@@ -211,6 +216,7 @@ class SearchTest(unittest.TestCase):
         self.assertIn("GITHUB_TOKEN", search.explain(limit))
         self.assertNotIn("limit", search.explain(error(403)))
         self.assertIn("deleted", search.explain(error(404)))
+        self.assertIn("repo:", search.explain(error(422)))  # GitHub says 422 when every repo: name is wrong
         self.assertIn("CERTIFICATE", search.explain(URLError("CERTIFICATE_VERIFY_FAILED")))
 
     def test_own_topic_is_kept(self):
@@ -290,6 +296,74 @@ class SearchTest(unittest.TestCase):
                 search.read(target)
         self.assertEqual(fake.requests, [])
 
+    def check(self, target="a/b", details=None, release=error(404), people=error(404), readme=b"hello"):
+        """Runs --check. Returns (exit code, facts, everything printed)."""
+        self.web(("/releases/latest", release), ("/contributors", people), ("a/b/readme", error(404)),
+                 ("repos/a/b", details or repo("a/b")), ("HEAD/README.md", readme),
+                 ("HEAD/skills/maps/SKILL.md", b"use maps"))
+        code, out = self.run_main("--check", target)
+        facts = [json.loads(line) for line in out.splitlines() if line.startswith("{")]
+        return code, facts[0] if facts else None, out
+
+    def test_check_shows_facts_and_readme(self):
+        code, facts, out = self.check(
+            details=repo("a/b", created_at="2020-05-01T00:00:00Z", forks_count=7, parent={"full_name": "x/original"}),
+            release={"tag_name": "v2\x1b", "published_at": "2026-11-02T00:00:00Z", "assets": [{"name": "app\n.exe"}]},
+            people=[{}, {}, {}])
+        self.assertEqual((code, facts["repo"], facts["stars"], facts["license"]), (0, "a/b", 500, "MIT"))
+        self.assertEqual((facts["created"], facts["forks"], facts["fork_of"], facts["contributors"]),
+                         ("2020-05-01", 7, "x/original", 3))
+        self.assertEqual(facts["release"], {"version": "v2", "date": "2026-11-02", "files": ["app .exe"]})
+        self.assertIn("| hello", out)
+
+    def test_check_tells_none_from_unknown(self):
+        self.assertEqual(self.check(release=error(404))[1]["release"], "none")
+        for problem in (error(403), URLError("offline"), b"", ["surprise"]):
+            with self.subTest(problem=problem):
+                self.assertEqual(self.check(release=problem)[1]["release"], "unknown")
+        for problem in (error(403), b"", {"message": "surprise"}):
+            with self.subTest(problem=problem):
+                self.assertEqual(self.check(people=problem)[1]["contributors"], "unknown")
+
+    def test_check_counts_contributors_up_to_100(self):
+        self.assertEqual(self.check(people=[{}] * 100)[1]["contributors"], "100+")
+
+    def test_check_keeps_archived_repos(self):
+        self.assertIn("archived", self.check(details=repo("a/b", archived=True))[1]["flags"])
+
+    def test_check_without_readme_still_shows_facts(self):
+        code, facts, out = self.check(readme=error(404))
+        self.assertEqual((code, facts["repo"]), (0, "a/b"))
+        self.assertIn("NOTE: no README", out)
+
+    def test_check_still_reads_when_the_limit_is_used_up(self):
+        code, facts, out = self.check(details=error(403, X_RateLimit_Remaining="0", X_RateLimit_Reset="0"))
+        self.assertEqual((code, facts), (0, None))
+        self.assertIn("| hello", out)
+        self.assertRegex(out, "NOTE: README only.*limit is used up")
+
+    def test_check_missing_repo(self):
+        code, facts, out = self.check(details=error(404))
+        self.assertEqual((code, facts), (1, None))
+        self.assertIn("not found", out)
+
+    def test_check_one_skill(self):
+        code, facts, out = self.check("a/b#maps")
+        self.assertEqual((code, facts["repo"]), (0, "a/b"))
+        self.assertIn("| use maps", out)
+
+    def test_check_rejects_bad_target(self):
+        fake = self.web()
+        self.assertEqual(self.run_main("--check", "https://evil.test/a", "../x")[0], 1)
+        self.assertEqual(fake.requests, [])
+
+    def test_only_one_job_at_a_time(self):
+        fake = self.web()
+        for arguments in (["--check", "a/b", "--read", "a/b"], ["--check", "a/b", "--repo", "maps"], []):
+            with self.subTest(arguments=arguments), self.assertRaises(SystemExit):
+                self.run_main(*arguments)
+        self.assertEqual(fake.requests, [])
+
     def test_token_is_one_clean_word(self):
         os.environ["GITHUB_TOKEN"] = "ghp_X\nsecond"
         self.assertEqual(search.find_token(), "ghp_X")
@@ -298,6 +372,7 @@ class SearchTest(unittest.TestCase):
 
     @unittest.skipUnless(os.environ.get("LIVE"), "set LIVE=1 to ask the real GitHub")
     def test_live_known_answers(self):
+        self.sleep.side_effect = REAL_SLEEP  # setUp fakes it, but GitHub's limit needs a real wait
         search.token = search.find_token()
         for repos, skills, known in (
                 (["mesh optimization", "3d model compression"], [], "zeux/meshoptimizer"),

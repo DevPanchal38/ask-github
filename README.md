@@ -61,6 +61,8 @@ Ask in normal words, in any language:
 - "skill for ChatGPT to write YouTube scripts"
 - "free app to remove photo backgrounds"
 - "what library should I use to read PDFs in Python?"
+- "free alternative to Photoshop"
+- "is this repo good? https://github.com/owner/repo"
 
 If Claude Code starts making something new instead of searching, call the skill by name:
 
@@ -75,15 +77,23 @@ If Claude Code starts making something new instead of searching, call the skill 
 3. **Reads.** Your agent opens the README of the top few to check what they do and what they really cost.
 4. **Recommends.** You get one best pick, a few alternatives and any warnings.
 
+**Asking for a free alternative?** It also looks up the famous ones by name, because GitHub's search
+often misses them.
+
+**Asking about one repo?** You get a verdict: good, OK with care, or avoid. It looks at how old the repo is,
+who works on it, whether it has a ready-made download, what it really costs, and signs of a fake.
+
 ## Good to know
 
 - **It's free.** There's no server and no paid service behind it. Your own AI agent does the thinking.
 - **It never installs or runs what it finds.** You get links, and you decide.
-- **It warns you** about tricky licenses, old projects, little-known repos and hidden limits.
+- **It warns you** about tricky licenses, old projects, brand-new or little-known repos and hidden limits.
+- **It can't promise a repo is safe.** It reads the project's page and public facts, not its code.
 - **It can miss things.** It finds public repos by name, description and topic, not by their code.
 - **Search limit.** GitHub allows 10 searches a minute, enough for two or three requests. When it runs out,
-  the script waits up to a minute. For more, log in with the [GitHub CLI](https://cli.github.com/) or set
-  `GITHUB_TOKEN`. A token with no extra permissions is enough.
+  the script waits up to a minute. Checking one repo has its own limit, about 20 an hour. For more, log in
+  with the [GitHub CLI](https://cli.github.com/) or set `GITHUB_TOKEN`. A token with no extra permissions is
+  enough.
 - **Privacy.** Your search keywords go to GitHub, and for skill searches also to skills.sh. Your GitHub
   login only goes to GitHub.
 
@@ -92,6 +102,7 @@ If Claude Code starts making something new instead of searching, call the skill 
 ```
 python skills/ask-github/scripts/search.py --repo "mesh optimization" --skill "3d model"
 python skills/ask-github/scripts/search.py --read zeux/meshoptimizer
+python skills/ask-github/scripts/search.py --check zeux/meshoptimizer
 ```
 
 On Mac and Linux, type `python3` instead of `python`.

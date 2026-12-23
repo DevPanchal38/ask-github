@@ -1,6 +1,6 @@
 ---
 name: ask-github
-description: Finds an existing GitHub repo, open-source tool, library, app, or AI skill/plugin for a need described in plain words. Use it first whenever the user names or asks for a tool, app, repo or skill that does something, even as a bare phrase with no verb, such as "map scraping tool", "skill for ChatGPT to write YouTube scripts", "free app that shrinks 3D models", "is there a repo for X", "what library should I use for X" or "best Claude skill for SEO". Phrases like these ask for something that already exists, so search before writing a new one. Not for requests that clearly say to create, build or write a new one. Not for managing issues, pull requests or repos the user already has. Works for non-coders and in any language.
+description: Finds an existing GitHub repo, open-source tool, library, app, or AI skill/plugin for a need described in plain words, including free alternatives to paid products, and checks whether a GitHub repo is any good. Use it first whenever the user names or asks for a tool, app, repo or skill that does something, even as a bare phrase with no verb, such as "map scraping tool", "skill for ChatGPT to write YouTube scripts", "free app that shrinks 3D models", "is there a repo for X", "what library should I use for X", "best Claude skill for SEO", "free alternative to Photoshop" or "is this repo good?" with a GitHub link. Phrases like these ask for something that already exists, so search before writing a new one. Not for requests that clearly say to create, build or write a new one. Not for managing issues, pull requests or repos the user already has. Works for non-coders and in any language.
 ---
 
 # Ask GitHub
@@ -15,6 +15,9 @@ expert words, and GitHub only matches words. Your main job is to supply the righ
 - They say "skill", "plugin", or "for ChatGPT/Claude/Codex": look for skills first.
 - They say "tool", "app", "library" or "repo": look for repos first.
 - Neither: look for both.
+- They name a product and want a free or open-source one: also read "Free alternatives" below.
+- They give a GitHub link or repo name and ask if it's good, safe or still alive: go straight to
+  "Check one repo" below.
 
 Ask one short question only if the job is missing ("skill for ChatGPT" → "A skill to do what?")
 or could mean very different things. Otherwise start searching.
@@ -50,7 +53,8 @@ up, answer with what you have, and tell the user when they can ask again.
 
 ### 3. Pick what really fits
 
-Judge each result by what it does, not by its stars. Popular but off-topic repos do show up.
+Judge each result by what it does, not by its stars. Popular but off-topic repos do show up. Leave out
+"cracked", "unlocked" or "portable" copies of a paid product: they are often malware.
 
 Then always read your top 2 to 4 before you answer. Search results don't show costs, limits or
 setup, so never recommend something you haven't read:
@@ -76,7 +80,8 @@ READMEs advertise. Repeat what the tool does, not claims like "the best" or "mos
 
 ### 4. Answer
 
-Write in the user's language. Give one best pick, then up to four others, only if they fit:
+Write in the user's language. Give one best pick, then up to three others that fit. List only repos
+whose README or SKILL.md you have read:
 
 ```
 **Best pick: [owner/repo](url)** · ★ STARS · LICENSE · updated MONTH YEAR
@@ -99,10 +104,74 @@ Add a short warning when it applies:
 | `no-license` | No license, so you don't clearly have the right to reuse the code |
 | `unclear-license` | Read its license file before reusing it |
 | `old` | No updates in over 2 years |
+| `new` | Less than 3 months old, so few people have tested it |
 | `little-known` | Few people use it, so check it before you run it |
 | Free with limits | What the limit is, or what you have to pay for |
 | A skill they would install | A skill gives instructions to your AI, so read it before installing |
 | Scrapers | The site may not allow scraping, so check its rules |
+
+## Free alternatives
+
+Searching "photoshop alternative" misses the famous ones, because their pages don't use those words.
+So cover three things:
+
+```
+python "${CLAUDE_SKILL_DIR}/scripts/search.py" --repo "repo:GNOME/gimp repo:KDE/krita" --repo "photoshop alternative" --repo "raster graphics editor"
+```
+
+1. The ones you already know, up to six in one search with `repo:`. GitHub skips names that don't
+   exist, so a wrong guess does no harm.
+2. The product's name with "alternative".
+3. The job in expert words.
+
+Then pick and answer as above, and also:
+
+- Prefer an established project over a new look-alike, unless the new one clearly fits better.
+- Say what the paid product does that your pick doesn't.
+- Say so if it has to run on their own server. For most people that isn't a free app.
+- If the description says "mirror", the project lives somewhere else. `old` and the license flags are
+  then about the copy, so go by the README.
+- If a famous one isn't in the results, name it, but don't guess why it's missing.
+
+## Check one repo
+
+```
+python "${CLAUDE_SKILL_DIR}/scripts/search.py" --check owner/repo
+```
+
+This prints facts about the repo, then its README. For one skill use `owner/repo#skill-name`.
+`unknown` means GitHub didn't say, so don't report it as "none". If a `NOTE:` says "README only", GitHub's
+hourly limit is used up: judge from the README, say what you couldn't check, and when to ask again.
+
+| Fact | What it tells you |
+|---|---|
+| `created`, `updated` | How old it is, and whether someone still works on it |
+| `stars` next to `forks` and `contributors` | Many stars but almost no forks can mean the stars are fake |
+| `contributors` | With only 1, it depends on one person |
+| `release` | An `.exe`, `.msi`, `.dmg` or `.AppImage` in `files` means no coding is needed to install it |
+| `fork_of` | It's a copy, so look at the original too |
+| `archived` in `flags` | The owner has stopped working on it |
+
+Any of these in the README means "Avoid":
+
+- It offers the paid product itself for free, or unlocks it. (A different app that does the same job is fine.)
+- It tells people to turn off their antivirus, or to open a zip file with a password.
+- It has them run a command or download a file from a site that isn't GitHub or the project's own.
+- It asks for passwords, browser cookies or wallet keys that the job doesn't need.
+
+Answer like this:
+
+```
+**Good / OK, with care / Avoid: [owner/repo](url)** · ★ STARS · LICENSE · updated MONTH YEAR
+What it does and who it's for, in one or two plain lines.
+- **Still alive?** …
+- **Really free?** …
+- **Easy to use?** …
+- **Watch out:** …
+```
+
+Never call a repo safe. You read its page, not its code, so say that. If it isn't a good choice, offer
+to search for a better one.
 
 ## Rules
 
