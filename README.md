@@ -54,11 +54,16 @@ You need [Python](https://www.python.org/downloads/) 3.8 or newer. There's nothi
 /plugin install ask-github@ask-github
 ```
 
-**Other AI agents** (needs Node.js, not tested on every agent yet)
+**Codex, ChatGPT and other AI agents** (needs Node.js, not tested on every agent yet)
 
 ```
-npx skills add DevPanchal38/ask-github
+npx skills add DevPanchal38/ask-github -g
 ```
+
+Keep the `-g`. It installs the skill for all your projects, not only the folder you're in.
+
+Then start a new chat and call the skill by name instead of pasting its folder path. In Codex, type
+`$ask-github` and your request. In ChatGPT, type `@` and pick it. If it doesn't show up, restart the app.
 
 ## Use
 
