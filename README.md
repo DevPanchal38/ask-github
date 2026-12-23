@@ -75,6 +75,12 @@ Ask in normal words, in any language:
 - "what library should I use to read PDFs in Python?"
 - "free alternative to Photoshop"
 - "is this repo good? https://github.com/owner/repo"
+- "will it run on my Windows laptop without a graphics card?"
+- "compare these two repos: owner/one and owner/two"
+- "which problems do people have with owner/repo, and is it still maintained?"
+- "is there something better than owner/repo?"
+- "hidden gems for editing video"
+- "what's trending on GitHub this week?"
 
 If Claude Code starts making something new instead of searching, call the skill by name:
 
@@ -87,25 +93,48 @@ If Claude Code starts making something new instead of searching, call the skill 
 1. **Translates.** Your agent turns your words into two or three expert searches.
 2. **Searches.** A small script asks GitHub, and the [skills.sh](https://skills.sh) directory for AI skills. It merges the results and drops archived repos.
 3. **Reads.** Your agent opens the README of the top few to check what they do and what they really cost.
-4. **Recommends.** You get one best pick, a few alternatives and any warnings.
+4. **Looks deeper.** For the best pick it also reads the install guides and setup files, to find out what it
+   runs on, what it needs and what it really costs.
+5. **Recommends.** You get one best pick, a few alternatives and any warnings.
+
+**Every important claim has a link.** What a repo runs on, needs and costs comes with a link to the exact line
+on GitHub, so you can check it yourself. If the files don't say, it tells you "not stated".
 
 **Asking for a free alternative?** It also looks up the famous ones by name, because GitHub's search
 often misses them.
 
 **Asking about one repo?** You get a verdict: good, OK with care, or avoid. It looks at how old the repo is,
-who works on it, whether it has a ready-made download, what it really costs, and signs of a fake.
+who works on it, whether it has a ready-made download, what it needs, what it really costs, and signs of a fake.
+
+**Comparing repos?** You get a clear choice, and a table with what each one is best for, runs on, needs and costs.
+
+**Hidden costs** it looks for: paid API keys, subscriptions, monthly limits, and servers you'd have to rent.
+
+**Bugs and upkeep.** It groups what people report: problems that come back, trouble with installing, and
+complaints nobody solved. It also counts real code changes (not bots or typo fixes) and new versions, and looks
+at whether anyone answers.
+
+**Something better?** Name a repo, and it looks for rivals that do the same job. It says switch or stay, and what
+you'd lose.
+
+**Hidden gems** are active repos with 20 to 1,000 stars. **Trending** shows new repos that grow fast, and GitHub's
+own list of this week.
 
 ## Good to know
 
 - **It's free.** There's no server and no paid service behind it. Your own AI agent does the thinking.
 - **It never installs or runs what it finds.** You get links, and you decide.
 - **It warns you** about tricky licenses, old projects, brand-new or little-known repos and hidden limits.
-- **It can't promise a repo is safe.** It reads the project's page and public facts, not its code.
-- **It can miss things.** It finds public repos by name, description and topic, not by their code.
+- **It can't promise a repo is safe.** It reads the project's pages, setup files and public facts, not its code.
+- **It can miss things.** It finds public repos by name, description and topic, not by their code. For bugs it
+  reads the titles of the most discussed and newest issues, not every one.
+- **Trending isn't the same as good.** Stars can be bought. GitHub also hides star history, so an older project
+  that grows fast only shows up if it's on GitHub's public [trending page](https://github.com/trending), which the
+  script opens once per request.
 - **Search limit.** GitHub allows 10 searches a minute, enough for two or three requests. When it runs out,
-  the script waits up to a minute. Checking one repo has its own limit, about 20 an hour. For more, log in
-  with the [GitHub CLI](https://cli.github.com/) or set `GITHUB_TOKEN`. A token with no extra permissions is
-  enough.
+  the script waits up to a minute. Judging a repo has its own limit: about 8 an hour, or 15 if you only
+  ask what it needs and costs. For more, log in with the [GitHub CLI](https://cli.github.com/) or set `GITHUB_TOKEN`. A token with
+  no extra permissions is enough.
 - **Privacy.** Your search keywords go to GitHub, and for skill searches also to skills.sh. Your GitHub
   login only goes to GitHub.
 
@@ -115,6 +144,9 @@ who works on it, whether it has a ready-made download, what it really costs, and
 python skills/ask-github/scripts/search.py --repo "mesh optimization" --skill "3d model"
 python skills/ask-github/scripts/search.py --read zeux/meshoptimizer
 python skills/ask-github/scripts/search.py --check zeux/meshoptimizer
+python skills/ask-github/scripts/search.py --health zeux/meshoptimizer
+python skills/ask-github/scripts/search.py --gems "mesh optimization"
+python skills/ask-github/scripts/search.py --trending "3d"
 ```
 
 On Mac and Linux, type `python3` instead of `python`.
