@@ -65,6 +65,21 @@ Keep the `-g`. It installs the skill for all your projects, not only the folder 
 Then start a new chat and call the skill by name instead of pasting its folder path. In Codex, type
 `$ask-github` and your request. In ChatGPT, type `@` and pick it. If it doesn't show up, restart the app.
 
+## Update
+
+**Claude Code** doesn't update plugins like this one by itself, unless you turn that on. You only do it once:
+type `/plugin`, open the **Marketplaces** tab, select **ask-github** and turn on auto-update. New versions then
+start working the next time you open Claude Code.
+
+Rather do it by hand? Run both commands in a terminal, then restart Claude Code:
+
+```
+claude plugin marketplace update ask-github
+claude plugin update ask-github@ask-github
+```
+
+**Installed with `npx`?** Run the same install command again.
+
 ## Use
 
 Ask in normal words, in any language:
