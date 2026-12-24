@@ -1,0 +1,20 @@
+name: live tests
+on:
+  schedule:
+    - cron: "0 6 * * 1"  # weekly on Mondays (UTC)
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: python -m unittest discover tests -k live
+        env:
+          LIVE: "1"
+          GITHUB_TOKEN: ${{ github.token }}

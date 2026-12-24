@@ -70,6 +70,7 @@ class FakeWeb:
 class SearchTest(unittest.TestCase):
     def setUp(self):
         search.token = None
+        search.search_wait_until = 0.0
         search.notes.clear()
         for patch in (mock.patch.dict(os.environ), mock.patch.object(search, "find_gh", return_value=None)):
             patch.start()
@@ -635,6 +636,94 @@ class SearchTest(unittest.TestCase):
         self.assertEqual(search.find_token(), "ghp_X")
         os.environ["GITHUB_TOKEN"] = " \n"
         self.assertIsNone(search.find_token())
+
+    def test_parallel_rate_limit_prints_wait_once(self):
+        import threading
+        lock, calls = threading.Lock(), {"first": 0, "second": 0}
+        barrier = threading.Barrier(2, timeout=5)
+
+        def answer(request):
+            key = "first" if "q=first" in request.full_url else "second"
+            with lock:
+                calls[key] += 1
+                count = calls[key]
+            if count == 1:
+                barrier.wait()
+                return error(403, Retry_After="19")
+            return {"items": [repo(f"a/{key}")]}
+
+        err = io.StringIO()
+        self.web(("search/repositories", answer))
+        with mock.patch.object(sys, "stderr", err):
+            results, notes, ok = search.search(["first", "second"], [])
+        self.assertTrue(ok)
+        self.assertEqual(notes, [])
+        self.assertEqual({r["repo"] for r in results}, {"a/first", "a/second"})
+        self.assertEqual(err.getvalue().count("Waiting 19 seconds"), 1)
+        self.assertEqual(self.sleep.call_count, 2)
+
+    def test_multiple_skill_queries_merge_skills_sh(self):
+        def skills_answer(request):
+            if "q=maps" in request.full_url:
+                return {"skills": [
+                    {"source": "a/shared", "skillId": "maps", "installs": 7},
+                    {"source": "a/one", "skillId": "map-tool", "installs": 3}]}
+            return {"skills": [
+                {"source": "a/shared", "skillId": "maps", "installs": 7},
+                {"source": "a/shared", "skillId": "leads", "installs": 5}]}
+
+        self.web(("search/repositories", {"items": []}), ("skills.sh", skills_answer),
+                 ("repos/a/shared", repo("a/shared")), ("repos/a/one", repo("a/one")))
+        results, notes, _ = search.search([], ["maps", "leads"])
+        self.assertEqual(notes, [])
+        self.assertEqual({r["repo"]: r["skills"] for r in results},
+                         {"a/shared": ["maps (7 installs)", "leads (5 installs)"], "a/one": ["map-tool (3 installs)"]})
+
+        # Partial failure keeps the successful skills.sh results and notes the miss.
+        search.notes.clear()
+        self.web(("search/repositories", {"items": []}),
+                 ("skills.sh/api/search?q=maps", {"skills": [{"source": "a/one", "skillId": "maps", "installs": 3}]}),
+                 ("skills.sh/api/search?q=leads", URLError("offline")),
+                 ("repos/a/one", repo("a/one")))
+        results, notes, _ = search.search([], ["maps", "leads"])
+        self.assertEqual([r["repo"] for r in results], ["a/one"])
+        self.assertIn("Some skills.sh lookups failed", " ".join(notes))
+
+    def test_multiple_trending_queries_share_page_and_split_languages(self):
+        known = [repo("a/agents", description="Run AI agents"), repo("b/game", description="Maintain a game")]
+        fake = self.web(("repo%3A", {"items": known}), ("search/repositories", {"items": [
+            repo("c/fresh", stargazers_count=1000, created_at=ago(100))]}), ("github.com/trending", self.TRENDING))
+        code, out = self.run_main("--trending", "ai agent", "--trending", "game")
+        self.assertEqual(code, 0)
+        trending_hits = [r.full_url for r in fake.requests if "github.com/trending" in r.full_url]
+        self.assertEqual(trending_hits, ["https://github.com/trending?since=weekly"])
+        self.assertEqual(set(self.results(out)) & {"a/agents", "b/game"}, {"a/agents", "b/game"})
+
+        fake = self.web(("repo%3A", {"items": known}), ("search/repositories", {"items": []}),
+                        ("github.com/trending", self.TRENDING))
+        code, out = self.run_main("--trending", "language:python", "--trending", "language:rust")
+        self.assertEqual(code, 0)
+        trending_hits = sorted(r.full_url for r in fake.requests if "github.com/trending" in r.full_url)
+        self.assertEqual(trending_hits, [
+            "https://github.com/trending/python?since=weekly",
+            "https://github.com/trending/rust?since=weekly",
+        ])
+
+    def test_health_counts_unlinked_authors_and_release_wording(self):
+        def unlinked(message, days, email):
+            return {"html_url": "https://github.com/a/b/commit/1", "author": None, "parents": [{}],
+                    "commit": {"message": message, "committer": {"date": ago(days)}, "author": {"email": email}}}
+
+        commits = [
+            unlinked("Release v1.2.0", 2, "bot@example.test"),
+            unlinked("Release notes", 3, "bot@example.test"),
+            unlinked("Release lock on shutdown", 4, "dev1@example.test"),
+            unlinked("Fix crash on exit", 5, "dev2@example.test"),
+        ]
+        code, facts, out = self.health(commits=commits)
+        self.assertEqual((code, facts["commits"]), (0, {"last_90_days": 4, "routine": 2, "people": 2, "latest": ago(4)[:10]}))
+        self.assertIn(f"| {ago(4)[:10]}: Release lock on shutdown", out.splitlines())
+        self.assertNotIn(f"| {ago(2)[:10]}:", out)
 
     @unittest.skipUnless(os.environ.get("LIVE"), "set LIVE=1 to ask the real GitHub")
     def test_live_known_answers(self):

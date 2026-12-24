@@ -145,7 +145,7 @@ own list of this week.
   reads the titles of the most discussed and newest issues, not every one.
 - **Trending isn't the same as good.** Stars can be bought. GitHub also hides star history, so an older project
   that grows fast only shows up if it's on GitHub's public [trending page](https://github.com/trending), which the
-  script opens once per request.
+  script opens once per language you ask for.
 - **Search limit.** GitHub allows 10 searches a minute, enough for two or three requests. When it runs out,
   the script waits up to a minute. Judging a repo has its own limit: about 8 an hour, or 15 if you only
   ask what it needs and costs. For more, log in with the [GitHub CLI](https://cli.github.com/) or set `GITHUB_TOKEN`. A token with
@@ -164,7 +164,8 @@ python skills/ask-github/scripts/search.py --gems "mesh optimization"
 python skills/ask-github/scripts/search.py --trending "3d"
 ```
 
-On Mac and Linux, type `python3` instead of `python`.
+On Mac and Linux, type `python3` instead of `python`. Line 1 of the output is always a short safety notice;
+skip it with `tail -n +2` when piping search results into tools like `jq`.
 
 ## Contribute
 

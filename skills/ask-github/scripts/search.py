@@ -16,6 +16,7 @@ import posixpath
 import re
 import subprocess
 import sys
+import threading
 import time
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -63,7 +64,7 @@ MATTERS = re.compile(r"^#|\b(?:windows|mac ?os|macs?|osx|linux|ubuntu|wsl|apple 
                      r"unsupported|(?:non)?commercial(?:ly)?|business (?:use|purposes?))\b|[$€£]\s?\d", re.I)
 # Commits that change nothing for the people who use it.
 ROUTINE = re.compile(r"merge (?:pull request|branch|remote|tag)|(?:chore|ci|docs?|style|format|lint|tests?|build)\s*[:(]|"
-                     r"(?:bumps?|release|typos?|readme|changelog|v?\d+\.\d+)\b|"
+                     r"(?:bumps?|release(?=\s*[:(]|\s+(?:v?\d|notes?\b)|\s*$)|typos?|readme|changelog|v?\d+\.\d+)\b|"
                      r"(?:fix(?:ed)?|updated?) (?:the )?(?:typos?|readme|docs?|changelog|dependenc\w+)\b", re.I)
 PROJECT_PEOPLE = {"OWNER": "by_owner_or_member", "MEMBER": "by_owner_or_member", "COLLABORATOR": "by_owner_or_member",
                   "CONTRIBUTOR": "by_contributor"}  # CONTRIBUTOR too: many maintainers hide that they're a member
@@ -73,6 +74,9 @@ FAILURES = (OSError, ValueError, HTTPException, LookupError, TypeError, Attribut
 
 token = None
 notes = []
+notes_lock = threading.Lock()
+search_lock = threading.Lock()
+search_wait_until = 0.0
 
 
 class BadTarget(ValueError):
@@ -80,8 +84,9 @@ class BadTarget(ValueError):
 
 
 def note(text):
-    if text not in notes:
-        notes.append(text)
+    with notes_lock:
+        if text not in notes:
+            notes.append(text)
 
 
 def find_gh():
@@ -155,6 +160,7 @@ def ago(days):
 
 def github_search(query, kind="repositories", **options):
     """GitHub's answer: a dictionary with items and total_count."""
+    global search_wait_until
     url = f"{GITHUB}/search/{kind}?{urlencode({'q': query, 'per_page': 30, **options})}"
     try:
         return json.loads(fetch(url))
@@ -162,8 +168,16 @@ def github_search(query, kind="repositories", **options):
         wait = limit_wait(error)
         if not wait or wait > MAX_WAIT:
             raise
-    print(f"Waiting {wait} seconds for GitHub's search limit.", file=sys.stderr, flush=True)
-    time.sleep(wait + 1)
+    with search_lock:
+        now = time.monotonic()
+        if now < search_wait_until:
+            delay, announce = max(search_wait_until - now, 0), False
+        else:
+            delay, announce = wait + 1, True
+            search_wait_until = now + delay
+    if announce:
+        print(f"Waiting {wait} seconds for GitHub's search limit.", file=sys.stderr, flush=True)
+    time.sleep(delay)
     return json.loads(fetch(url))
 
 
@@ -253,23 +267,48 @@ def on_topic(item, words):
     return all(re.search(r"\b" + re.escape(word), text, re.I) for word in words.split())
 
 
+def search_skills_sh(queries):
+    """Merge skills.sh lookups for multiple queries. Raises only if every lookup failed."""
+    merged, failed = {}, 0
+    for words in queries:
+        try:
+            for repo, items in skills_sh(words).items():
+                existing = merged.setdefault(repo, [])
+                existing += [item for item in items if item not in existing]
+        except Exception:
+            failed += 1
+    if failed and failed == len(queries):
+        raise ValueError("skills.sh lookup failed")
+    if failed:
+        note("Some skills.sh lookups failed, so skills inside bigger repos may be missing.")
+    return merged
+
+
 def search(repo_queries, skill_queries, gem_queries=(), trending_queries=()):
     """Returns (results, notes, ok). ok is False if every GitHub search failed."""
+    global search_wait_until
+    search_wait_until = 0.0
     # GitHub leaves out forks, but someone who names one wants to see it.
     queries = [(q + " fork:true" if "repo:" in q and "fork:" not in q else q, {}) for q in repo_queries]
     queries += [(q if "topic:" in q else q + " topic:agent-skills", {}) for q in skill_queries]
     queries += [(f"{q} stars:{FEW_STARS}..{GEM_STARS} pushed:>{ago(ACTIVE_DAYS)}", {}) for q in gem_queries]
     queries += [(f"{q} created:>{ago(ACTIVE_DAYS)} pushed:>{ago(30)}", {"sort": "stars"}) for q in trending_queries if q]
     lists, labels = [], {}
-    words = next(filter(None, map(words_only, skill_queries)), None)
-    with ThreadPoolExecutor(MAX_SEARCHES + 2) as pool:
+    skill_words = list(dict.fromkeys(w for w in map(words_only, skill_queries) if w))
+    trending_groups = {}
+    for query in trending_queries:
+        language = re.search(r"language:(\S+)", query)
+        key = language[1].lower() if language else ""
+        trending_groups.setdefault(key, []).append(words_only(query))
+    with ThreadPoolExecutor(MAX_SEARCHES + 1 + max(len(trending_groups), 1)) as pool:
         jobs = [(query, pool.submit(github_search, query, **options)) for query, options in queries]
         bonus = []  # whatever goes wrong with these, keep the GitHub results
-        if words:
-            bonus.append(("skills", pool.submit(skills_sh, words), "", "skills.sh lookup failed, so skills inside "
-                          "bigger repos may be missing."))
-        if trending_queries:
-            bonus.append(("trending", pool.submit(trending_page, trending_queries[0]), words_only(trending_queries[0]),
+        if skill_words:
+            bonus.append(("skills", pool.submit(search_skills_sh, skill_words), ("",), "skills.sh lookup failed, so "
+                          "skills inside bigger repos may be missing."))
+        for language, topics in trending_groups.items():
+            lang_query = f"language:{language}" if language else ""
+            bonus.append(("trending", pool.submit(trending_page, lang_query), topics,
                           "Couldn't read GitHub's trending page, so older projects that grow fast are missing."))
         for query, job in jobs:
             try:
@@ -281,7 +320,7 @@ def search(repo_queries, skill_queries, gem_queries=(), trending_queries=()):
             except FAILURES as error:
                 note(f'Search "{query}" failed: {explain(error)}')
         ok = bool(lists)
-        for label, job, topic, problem in bonus:
+        for label, job, topics, problem in bonus:
             try:
                 extra = job.result()
                 known = {item["full_name"].lower(): item for found in lists for item in found}
@@ -294,7 +333,8 @@ def search(repo_queries, skill_queries, gem_queries=(), trending_queries=()):
                 details = [known.get(name) for name in extra]
                 if label == "skills":
                     details = list(pool.map(lambda item, name: item or github_repo(name), details, extra))
-                found = [(item, text) for item, text in zip(details, extra.values()) if item and on_topic(item, topic)]
+                found = [(item, text) for item, text in zip(details, extra.values())
+                         if item and any(on_topic(item, topic) for topic in topics)]
                 for item, text in found:
                     labels.setdefault(item["full_name"].lower(), {})[label] = text
                 lists.append([item for item, _ in found])
@@ -450,13 +490,17 @@ def when(text):
 
 def commit_facts(commits):
     """(facts, lines). Real work is what isn't by a bot, a merge or routine."""
+    def who(commit):
+        fallback = commit["commit"].get("author") or {}
+        return (commit.get("author") or {}).get("login") or fallback.get("email") or fallback.get("name")
+
     dated = [(when(c["commit"]["committer"]["date"]), one_line(c["commit"]["message"].split("\n")[0], 100),
-              (c["author"] or {}).get("login"),
+              who(c),
               not (is_bot(c["author"]) or len(c["parents"]) > 1 or ROUTINE.match(c["commit"]["message"]))) for c in commits]
     recent = [c for c in dated if c[0] >= ago(90)]
     real = [c for c in dated if c[3]]
     return ({"last_90_days": len(recent) if len(recent) < 100 else "100+", "routine": sum(not c[3] for c in recent),
-             "people": len({c[2] for c in recent if c[3]}), "latest": real[0][0] if real else "unknown"},
+             "people": len({c[2] for c in recent if c[3] and c[2]}), "latest": real[0][0] if real else "unknown"},
             [f"| {date}: {message}" for date, message, _, _ in real[:10]])
 
 
@@ -495,6 +539,8 @@ def issue_facts(latest):
 
 def health(target):
     """(facts, lines): what users complain about, and how well the project is looked after."""
+    global search_wait_until
+    search_wait_until = 0.0
     repo = split(target)[0]
     facts, problems = {}, []
 
