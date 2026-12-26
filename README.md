@@ -16,9 +16,9 @@ alternatives to paid apps, and AI skills. You describe the job, and your agent w
 searches GitHub, reads the best candidates and tells you which one to pick.
 
 <p align="center">
-  <img src="assets/demo.gif" alt="Demo. Asked for a free alternative to Photoshop, it picks GIMP and also suggests Photopea, Krita and Compositor. Asked if Compositor can be trusted, it says OK, with care, because the project is only about three months old." width="100%">
+  <img src="assets/demo.gif" alt="Demo. Fooocus has 54,000 stars but no new version since 2024. Asked if there is something better, it says: switch to InvokeAI if your graphics card has 8 GB or more, stay if it has less. Asked for hidden gems for recording the screen on Windows, it picks ScreenRecorder, also suggests screenarc and tiny-clips, and warns that very few people work on ScreenRecorder." width="100%">
   <br>
-  <sub>Real answers from December 2026, shortened and sped up. A real one takes about half a minute.</sub>
+  <sub>Real answers from December 2026, shortened and sped up. Bigger questions like these take a few minutes.</sub>
 </p>
 
 | You type into GitHub | You get | What an expert types | They get |
